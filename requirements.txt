@@ -1,1 +1,4 @@
-pyspark
+# gerado em 2026-12-01 a partir do venv (.venv, Python 3.14.4)
+pyspark==3.5.1
+requests==2.31.0
+python-dotenv==1.0.1

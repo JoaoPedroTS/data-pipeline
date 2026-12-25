@@ -2,44 +2,51 @@ import os
 from pathlib import Path
 from dotenv import load_dotenv
 
-env_path = Path(__file__).resolve().parent.parent/ "config" / ".env"
+class Loader:
+    def __init__(self):
+        self._load_env()
+        self.jdbc_url, self.properties = self._build_connection()
 
-load_dotenv(env_path)
+    def _load_env(self) -> None:
+        env_path = Path(__file__).resolve().parent.parent/ "config" / ".env"
+        load_dotenv(env_path)
 
-user = os.getenv("DATABASE_USER")
-password = os.getenv("DATABASE_PASSWORD")
-database = os.getenv("DATABASE")
-host = "host.docker.internal"
+        self.user = os.getenv("DATABASE_USER")
+        self.password = os.getenv("DATABASE_PASSWORD")
+        self.database = os.getenv("DATABASE")
+        self.host = os.getenv("DATABAES_HOST", "host.docker.internal")
 
-if not all([user, password, database]):
-    raise ValueError("Variáveis de ambiente do banco não definidas")
+        if not all([self.user, self.password, self.database]):
+            raise ValueError("Variáveis de ambiente do banco não definidas")
+        
+    def _build_connection(self) -> tuple[str, dict]:
+        jdbc_url = f"jdbc:postgresql://{self.host}:5432/{self.database}"
+        properties = {
+            "user": self.user,
+            "password": self.password,
+            "driver": "org.postgresql.Driver"
+        }
+        return jdbc_url, properties
 
-jdbc_url = f"jdbc:postgresql://{host}:5432/{database}"
-properties = {
-    "user": user,
-    "password": password,
-    "driver": "org.postgresql.Driver"
-}
-
-def append_data(table_name: str, df):
-    (
-        df.write
-        .mode("append")
-        .jdbc(
-            url=jdbc_url,
-            table=table_name,
-            properties=properties
+    def append_data(self, table_name: str, df) -> None:
+        (
+            df.write
+            .mode("append")
+            .jdbc(
+                url=self.jdbc_url,
+                table=table_name,
+                properties=self.properties
+            )
         )
-    )
 
-def truncate_data(table_name: str, df):
-    (
-        df.write
-        .mode("overwrite")
-        .option("truncate", "true")
-        .jdbc(
-            url=jdbc_url,
-            table=table_name,
-            properties=properties
+    def truncate_data(self, table_name: str, df) -> None:
+        (
+            df.write
+            .mode("overwrite")
+            .option("truncate", "true")
+            .jdbc(
+                url=self.jdbc_url,
+                table=table_name,
+                properties=self.properties
+            )
         )
-    )

@@ -2,7 +2,7 @@
 
 Pipeline de dados de ponta a ponta que simula uma rede de cafeterias. Ela busca pedidos numa API (JSON), transforma com **PySpark** e grava num **PostgreSQL**, orquestrada pelo **Apache Airflow** e rodando em **Docker**.
 
-- **Status (2026-12-25):** projeto de estudo. A versão no GitHub (fev/2026) usa funções soltas. Na minha máquina há uma **refatoração para classes ainda sem commit**, e esta documentação descreve essa versão. ⚠️ Ela tem erros que impedem as tasks de rodar: ver [Problemas conhecidos](#problemas-conhecidos).
+- **Status (2026-12-25):** projeto de estudo. Código refatorado para classes (extract, transform e load) e documentado. As 4 transformações foram testadas com os dados do repositório (PySpark 3.5.1, modo local); a DAG completa no Docker ainda precisa ser rodada de novo depois da refatoração.
 
 ## Arquitetura
 
@@ -94,13 +94,12 @@ O `--env-file` é necessário porque o compose lê as variáveis do banco do `co
 
 ## Problemas conhecidos
 
-Achados ao documentar, em 2026-12-25. Os três primeiros **impedem as tasks de rodar** na versão refatorada (a do GitHub não tem esses erros):
+Achados ao documentar, em 2026-12-25. Três erros da refatoração que impediam as tasks de rodar (falta de `.getOrCreate()`, variável `columns_names` e falta de `self`) já foram corrigidos. Continuam em aberto:
 
-1. `dags/main_dag.py`, `get_spark()`: falta `.getOrCreate()`. A função devolve o *builder* do Spark, e não uma sessão, então a primeira leitura falha.
-2. `src/transform.py`, `transform_cafe_table`: chama `_convert_columns_to_binary(df, columns_names)`, mas a variável se chama `cols_to_convert` (`NameError`).
-3. `src/transform.py`: `_establishment_type_column(df)` não tem o parâmetro `self` e é chamado como método (`TypeError`).
-4. `src/load.py`: lê `DATABAES_HOST` (erro de digitação). O `DATABASE_HOST=postgres_project` do compose é ignorado, e a conexão cai no padrão `host.docker.internal:5432`. Funciona porque a porta 5432 está publicada, mas por acaso.
-5. `init.sql` cria tabelas com nomes diferentes dos que a carga usa (`cafes_tables`, `menu_items`, `cafe_id`...). Na prática, o Spark cria as próprias tabelas, e as do `init.sql` ficam vazias.
-6. `src/main.py` grava o cardápio em `menu_items`, enquanto a DAG grava em `menu_items_table`.
-7. Os fatos duplicam quando a API repete um pedido (ver acima).
-8. A API fica fora do repositório.
+1. `src/load.py`: lê `DATABAES_HOST` (erro de digitação). O `DATABASE_HOST=postgres_project` do compose é ignorado, e a conexão cai no padrão `host.docker.internal:5432`. Funciona porque a porta 5432 está publicada, mas por acaso.
+2. `init.sql` cria tabelas com nomes diferentes dos que a carga usa (`cafes_tables`, `menu_items`, `cafe_id`...). Na prática, o Spark cria as próprias tabelas, e as do `init.sql` ficam vazias.
+3. `src/main.py` grava o cardápio em `menu_items`, enquanto a DAG grava em `menu_items_table`.
+4. O `cafes.csv` começa com uma coluna de índice sem nome, que vai para o banco como `_c0`.
+5. Os fatos duplicam quando a API repete um pedido (ver acima).
+6. A API fica fora do repositório.
+7. `day_of_week` e `month_name` saem em inglês (*Thursday*, *February*), enquanto `day_period` sai em português.

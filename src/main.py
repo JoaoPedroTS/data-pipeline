@@ -1,9 +1,10 @@
-from extract import fetch_api
-from transform import transform_cafe_table, transform_menu_items_table, transform_orders_table, transform_orders_items_table
-from load import append_data, truncate_data
-
-from pyspark.sql import SparkSession
 import logging
+from pyspark.sql import SparkSession
+
+from extract import Extractor
+from transform import Transformer
+from load import Loader
+
 logging.basicConfig(
     level=logging.INFO,
     format="%(asctime)s - %(levelname)s - %(message)s"
@@ -11,50 +12,53 @@ logging.basicConfig(
 
 logger = logging.getLogger(__name__)
 
-spark = (
-    SparkSession.builder
-    .appName("pipeline")
-    .config("spark.jars.packages", "org.postgresql:postgresql:42.7.3")
-    .getOrCreate()
-)
-
 API_URL = "http://127.0.0.1:5000"
 
-def pipeline():
-    
-    try:
-        fetch_api(API_URL)
-        
-        cafes_df = transform_cafe_table(spark, "data/cafes.csv")
-        logger.info("Transformacão da tabela `cafe` finalizada")
-        
-        logger.info("Carregando tabela `cafe`")
-        truncate_data("cafes_table", cafes_df)
-        
-        menu_items_df = transform_menu_items_table(spark, "data/menu_items.csv")
-        logger.info("Transformacão da tabela `menu_item` finalizada")
-        
-        logger.info("Carregando tabela `menu_items`")
-        truncate_data("menu_items", menu_items_df)
-        
-        orders_df = transform_orders_table(spark, "data/orders_data.json")
-        logger.info("Transformacão da tabela `sales_orders` finalizada")
 
-        logger.info("Carregando tabela `orders_table`")
-        append_data("orders_table", orders_df)
+class Pipeline:
+    def __init__(self, api_url: str):
+        self.spark = (
+            SparkSession.builder
+            .appName("pipeline")
+            .config("spark.jars.packages", "org.postgresql:postgresql:42.7.3")
+            .getOrCreate()
+        )
+        self.extractor = Extractor(base_url=api_url)
+        self.transformer = Transformer(spark=self.spark)
+        self.loader = Loader()
+
+    def run(self) -> None:    
+        try:
+            self.extractor.fetch_api()
+            
+            cafes_df = self.transformer.transform_cafe_table("data/cafes.csv")
+            logger.info("Transformacão da tabela `cafe` finalizada")            
+            self.loader.truncate_data("cafes_table", cafes_df)
+            logger.info("Tabela `cafe` carregada")
+            
+            menu_items_df = self.transformer.transform_menu_items_table("data/menu_items.csv")
+            logger.info("Transformacão da tabela `menu_item` finalizada")            
+            self.loader.truncate_data("menu_items", menu_items_df)
+            logger.info("Tabela `menu_items` carregada")
+            
+            orders_df = self.transformer.transform_orders_table("data/orders_data.json")
+            logger.info("Transformacão da tabela `sales_orders` finalizada")
+            self.loader.append_data("orders_table", orders_df)
+            logger.info("Tabela `orders_table` carregada")
+            
+            orders_items_df = self.transformer.transform_orders_items_table("data/orders_items_data.json")
+            logger.info("Transformacão da tabela `orders_items` finalizada")
+            self.loader.append_data("orders_items_table", orders_items_df)
+            logger.info("Tabela `orders_items_table` carregada")
+
+            logger.info("Pipeline finalizada com sucesso")
         
-        orders_items_df = transform_orders_items_table(spark, "data/orders_items_data.json")
-        logger.info("Transformacão da tabela `orders_items` finalizada")
+        except Exception as e:
+            logging.error(f" ERRO na pipeline: {e}")
 
-        logger.info("Carregando tabela `orders_items_table`")
-        append_data("orders_items_table", orders_items_df)
+            import traceback
+            traceback.print_exc()
 
-        logger.info("Pipeline finalizada com sucesso")
-    
-    except Exception as e:
-        logging.error(f" ERRO na pipeline: {e}")
-
-        import traceback
-        traceback.print_exc()
-
-pipeline()
+if __name__ == "__main__":
+    pipeline = Pipeline(api_url=API_URL)
+    pipeline.run()
